@@ -7,7 +7,7 @@ async function download(directory, name) {
   const child = spawn(process.execPath, [
     join(process.env.GITHUB_WORKSPACE, ".relay-download-action", "dist", "index.js"),
   ], {
-    env: { ...process.env, "INPUT_NAME": name, "INPUT_PATH": directory },
+    env: { ...process.env, "INPUT_NAME": name, "INPUT_PATH": directory, "INPUT_MERGE-MULTIPLE": "false" },
     stdio: "ignore",
     timeout: 60_000,
   });
