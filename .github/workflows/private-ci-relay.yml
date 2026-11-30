@@ -55,19 +55,21 @@ jobs:
             fi
             candidate="${changed[0]}"
           fi
-          case "$candidate" in
-            jobs/private-ci/*.json) ;;
-            *) echo "job_file must be under jobs/private-ci/" >&2; exit 2 ;;
-          esac
-          test -f "$candidate"
+          if [[ ! "$candidate" =~ ^jobs/private-ci/[a-zA-Z0-9._-]+\.json$ ]]; then
+            echo "job_file must name one envelope in jobs/private-ci/" >&2
+            exit 2
+          fi
+          test -f "$candidate" && test ! -L "$candidate"
           echo "path=$candidate" >> "$GITHUB_OUTPUT"
 
       - name: Validate private CI job
         id: plan
         shell: bash
+        env:
+          JOB_FILE: ${{ steps.job_file.outputs.path }}
         run: |
           set -euo pipefail
-          python3 scripts/private_ci_relay_plan.py --job "${{ steps.job_file.outputs.path }}" --github-output "$GITHUB_OUTPUT"
+          python3 scripts/private_ci_relay_plan.py --job "$JOB_FILE" --github-output "$GITHUB_OUTPUT"
 
       - name: Checkout pinned artifact downloader
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -90,6 +92,14 @@ jobs:
           name: relay-recipient-${{ github.run_id }}-${{ github.run_attempt }}
           directory: ${{ runner.temp }}/relay-stage
           filename: recipient.txt
+
+      - name: Require exactly one valid recipient
+        shell: bash
+        run: |
+          set -euo pipefail
+          recipient="$RUNNER_TEMP/relay-stage/recipient.txt"
+          test "$(wc -l < "$recipient")" -eq 1
+          grep -qxE 'age1[0-9a-z]{58}' "$recipient"
 
       - name: Mint one-repository private workload token through Keymaster
         id: workload_token
