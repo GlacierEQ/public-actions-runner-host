@@ -195,8 +195,21 @@ def test_private_ci_relay_and_sibling_relays_isolate_credentials() -> None:
         "id-token": "write",
     }
     assert effective_job_permissions(relay, verify) == {"contents": "read"}
-    assert verify.get("needs") in ("stage-private-source", ["stage-private-source"])
-    assert "scripts/revoke_github_installation_token.py" in dump_yaml(stage)
+    assert "needs" not in verify
+    names = job_step_names(stage)
+    revoke = "Revoke private workload token"
+    seal = "Seal exact private workload for this attempt"
+    upload = "Upload authenticated ciphertext"
+    assert names.index(revoke) < names.index(seal) < names.index(upload)
+    revoke_step = find_step(stage, revoke)
+    assert "scripts/revoke_github_installation_token.py" in revoke_step["run"]
+    assert not revoke_step.get("continue-on-error")
+    assert "age --encrypt" in find_step(stage, seal)["run"]
+    assert [
+        step["with"]["path"]
+        for step in stage["steps"]
+        if step.get("uses", "").startswith("actions/upload-artifact@")
+    ] == ["${{ runner.temp }}/relay-stage/bundle.tar.gz.age"]
     assert "keymaster_oidc_token.py" not in dump_yaml(verify)
     assert "id-token" not in dump_yaml(verify)
 
