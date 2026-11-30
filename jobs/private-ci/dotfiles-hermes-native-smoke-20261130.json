@@ -1,0 +1,11 @@
+{
+  "schema": "glaciereq.private-ci-relay.v1",
+  "job_id": "dotfiles-hermes-native-smoke-20261130",
+  "workload_repo": "GlacierEQ/dotfiles",
+  "workload_ref": "0e0d6c026159931b3627cb2f6568cc0aeccc2160",
+  "verify_script": ".github/verification/apex_swarm_smoke.sh",
+  "language": "python",
+  "python_version": "3.14",
+  "timeout_minutes": 15,
+  "status_context": "GlacierEQ/hermes-native-smoke"
+}
