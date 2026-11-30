@@ -27,7 +27,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      actions: read
       contents: read
       id-token: write
 
@@ -70,17 +69,27 @@ jobs:
           set -euo pipefail
           python3 scripts/private_ci_relay_plan.py --job "${{ steps.job_file.outputs.path }}" --github-output "$GITHUB_OUTPUT"
 
-      - name: Obtain this attempt's public recipient
+      - name: Checkout pinned artifact downloader
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: actions/download-artifact
+          ref: 37930b1c2abaa49bbe596cd826c3c89aef350131
+          path: .relay-download-action
+          persist-credentials: false
+
+      - name: Prepare sealed staging
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           sudo apt-get install -y age
           install -d -m 700 "$RUNNER_TEMP/relay-stage"
-          python3 scripts/private_ci_relay_transport.py wait-artifact "$RUNNER_TEMP/relay-stage" \
-            "relay-recipient-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" recipient.txt
-          grep -qxE 'age1[0-9a-z]{58}' "$RUNNER_TEMP/relay-stage/recipient.txt"
+
+      - name: Obtain this attempt's public recipient
+        uses: ./.github/actions/wait-relay-artifact
+        with:
+          name: relay-recipient-${{ github.run_id }}-${{ github.run_attempt }}
+          directory: ${{ runner.temp }}/relay-stage
+          filename: recipient.txt
 
       - name: Mint one-repository private workload token through Keymaster
         id: workload_token
@@ -185,7 +194,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      actions: read
       contents: read
 
     steps:
@@ -219,14 +227,20 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Checkout pinned artifact downloader
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: actions/download-artifact
+          ref: 37930b1c2abaa49bbe596cd826c3c89aef350131
+          path: .relay-download-action
+          persist-credentials: false
+
       - name: Download sealed bundle for this attempt
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          python3 scripts/private_ci_relay_transport.py wait-artifact "$RUNNER_TEMP/relay-verify" \
-            "relay-sealed-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" bundle.tar.gz.age
+        uses: ./.github/actions/wait-relay-artifact
+        with:
+          name: relay-sealed-${{ github.run_id }}-${{ github.run_attempt }}
+          directory: ${{ runner.temp }}/relay-verify
+          filename: bundle.tar.gz.age
 
       - name: Authenticate, decrypt and bind source
         id: bind
