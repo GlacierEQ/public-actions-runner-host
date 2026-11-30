@@ -1,0 +1,111 @@
+name: Private relay transport proof
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/private-ci-relay.yml'
+      - '.github/workflows/private-ci-transport-test.yml'
+      - '.github/actions/wait-relay-artifact/**'
+      - 'scripts/private_ci_relay_transport.py'
+
+permissions:
+  contents: read
+
+jobs:
+  public-fixture-sealer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: actions/download-artifact
+          ref: 37930b1c2abaa49bbe596cd826c3c89aef350131
+          path: .relay-download-action
+          persist-credentials: false
+      - run: |
+          sudo apt-get install -y age
+          mkdir -p "$RUNNER_TEMP/proof"
+      - uses: ./.github/actions/wait-relay-artifact
+        with:
+          name: proof-recipient-${{ github.run_id }}-${{ github.run_attempt }}
+          directory: ${{ runner.temp }}/proof
+          filename: recipient.txt
+      - run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/proof"
+          printf '%s\n' 'Hermes relay transport public test fixture' > fixture.txt
+          tar -czf - fixture.txt | age --encrypt --recipients-file recipient.txt --output bundle.tar.gz.age
+          test "$(head -n 1 bundle.tar.gz.age)" = 'age-encryption.org/v1'
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: proof-ciphertext-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/proof/bundle.tar.gz.age
+          if-no-files-found: error
+          retention-days: 1
+
+  public-fixture-verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: actions/download-artifact
+          ref: 37930b1c2abaa49bbe596cd826c3c89aef350131
+          path: .relay-download-action
+          persist-credentials: false
+      - name: Start receiver with ephemeral key in memory
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y age
+          receiver="$RUNNER_TEMP/proof"
+          install -d -m 700 "$receiver"
+          nohup python3 scripts/private_ci_relay_transport.py serve-key "$receiver" </dev/null >/dev/null 2>&1 &
+          for attempt in {1..30}; do
+            if [[ -s "$receiver/recipient.txt" ]]; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: proof-recipient-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/proof/recipient.txt
+          if-no-files-found: error
+          retention-days: 1
+      - uses: ./.github/actions/wait-relay-artifact
+        with:
+          name: proof-ciphertext-${{ github.run_id }}-${{ github.run_attempt }}
+          directory: ${{ runner.temp }}/proof
+          filename: bundle.tar.gz.age
+      - name: Authenticate and verify bytes across two runners
+        run: |
+          set -euo pipefail
+          receiver="$RUNNER_TEMP/proof"
+          python3 scripts/private_ci_relay_transport.py decrypt "$receiver"
+          test "$(tar -xOzf "$receiver/bundle.tar.gz" fixture.txt)" = 'Hermes relay transport public test fixture'
+          printf '%s\n' 'Cross-runner encrypted artifact verified.'
+      - name: Reject tampered ciphertext
+        run: |
+          set -euo pipefail
+          receiver="$RUNNER_TEMP/tamper"
+          install -d -m 700 "$receiver"
+          python3 scripts/private_ci_relay_transport.py serve-key "$receiver" &
+          server_pid=$!
+          for attempt in {1..30}; do
+            if [[ -s "$receiver/recipient.txt" ]]; then break; fi
+            sleep 1
+          done
+          test -s "$receiver/recipient.txt"
+          printf '%s\n' fixture | age --encrypt --recipients-file "$receiver/recipient.txt" --output "$receiver/bundle.tar.gz.age"
+          truncate -s -1 "$receiver/bundle.tar.gz.age"
+          if python3 scripts/private_ci_relay_transport.py decrypt "$receiver"; then
+            echo 'Tampered artifact unexpectedly decrypted.'
+            exit 1
+          fi
+          if wait "$server_pid"; then exit 1; fi
