@@ -133,7 +133,12 @@ jobs:
           REQUESTED_REF: ${{ steps.plan.outputs.workload_ref }}
         run: |
           set -euo pipefail
-          ! grep -qiE 'extraheader|authorization|x-access-token|ghs_' workload/.git/config
+          if grep -qiE 'extraheader|authorization|x-access-token|ghs_' workload/.git/config; then
+            echo 'Workload Git configuration includes credentials.' >&2
+            exit 2
+          else
+            test "$?" -eq 1
+          fi
           rm -rf workload/.git/hooks
           resolved="$(git -C workload rev-parse HEAD)"
           if [[ "$REQUESTED_REF" =~ ^[0-9a-fA-F]{40}$ ]] && [[ "${resolved,,}" != "${REQUESTED_REF,,}" ]]; then
@@ -185,10 +190,23 @@ jobs:
           metadata.update(run_id=os.environ["GITHUB_RUN_ID"], run_attempt=os.environ["GITHUB_RUN_ATTEMPT"])
           print(json.dumps(metadata))
           PY
-          ! grep -qiE 'extraheader|authorization|x-access-token|ghs_' workload/.git/config
+          if grep -qiE 'extraheader|authorization|x-access-token|ghs_' workload/.git/config; then
+            echo 'Workload Git configuration includes credentials.' >&2
+            exit 2
+          else
+            test "$?" -eq 1
+          fi
           items=(relay-manifest.json workload)
           if [[ -d .apex-dependencies ]]; then
-            find .apex-dependencies -path '*/.git/config' -exec grep -qiE 'extraheader|authorization|x-access-token|ghs_' {} + && exit 2 || true
+            find .apex-dependencies -path '*/.git/config' -print0 > "$stage/dependency-configs"
+            while IFS= read -r -d '' config; do
+              if grep -qiE 'extraheader|authorization|x-access-token|ghs_' "$config"; then
+                echo 'Dependency Git configuration includes credentials.' >&2
+                exit 2
+              else
+                test "$?" -eq 1
+              fi
+            done < "$stage/dependency-configs"
             items+=(.apex-dependencies)
           fi
           tar -czf - "${items[@]}" | age --encrypt --recipients-file "$stage/recipient.txt" --output "$stage/bundle.tar.gz.age"
@@ -262,7 +280,12 @@ jobs:
           python3 scripts/private_ci_relay_transport.py decrypt "$receiver"
           tar --no-same-owner -xzf "$receiver/bundle.tar.gz"
           rm "$receiver/bundle.tar.gz"
-          ! grep -qiE 'extraheader|authorization|x-access-token|ghs_' workload/.git/config
+          if grep -qiE 'extraheader|authorization|x-access-token|ghs_' workload/.git/config; then
+            echo 'Workload Git configuration includes credentials.' >&2
+            exit 2
+          else
+            test "$?" -eq 1
+          fi
           test -z "$(git -C workload status --porcelain --untracked-files=no)"
           python3 - <<'PY'
           import json, os, re, subprocess
