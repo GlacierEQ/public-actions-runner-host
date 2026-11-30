@@ -98,8 +98,9 @@ jobs:
         run: |
           set -euo pipefail
           recipient="$RUNNER_TEMP/relay-stage/recipient.txt"
-          test "$(wc -l < "$recipient")" -eq 1
-          grep -qxE 'age1[0-9a-z]{58}' "$recipient"
+          mapfile -t recipients < "$recipient"
+          test "${#recipients[@]}" -eq 1
+          [[ "${recipients[0]}" =~ ^age1[0-9a-z]{58}$ ]]
 
       - name: Mint one-repository private workload token through Keymaster
         id: workload_token
