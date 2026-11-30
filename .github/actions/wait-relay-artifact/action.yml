@@ -1,0 +1,12 @@
+name: Wait for a same-run relay artifact
+description: Download an attempt-scoped artifact using the Actions runtime
+inputs:
+  name:
+    required: true
+  directory:
+    required: true
+  filename:
+    required: true
+runs:
+  using: node24
+  main: index.cjs

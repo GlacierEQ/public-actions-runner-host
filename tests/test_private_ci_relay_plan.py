@@ -191,5 +191,5 @@ def test_private_verifier_receives_bound_workload_sha_not_public_host_sha():
     ).read_text(encoding="utf-8")
     verify = workflow.split("- name: Execute repository-owned verification", 1)[1]
     verify = verify.split("- name: Write bounded CI receipt", 1)[0]
-    assert "GITHUB_SHA: ${{ needs.stage-private-source.outputs.resolved_sha }}" in verify
+    assert "GITHUB_SHA: ${{ steps.bind.outputs.resolved_sha }}" in verify
     assert "resolved=\"$(git -C workload rev-parse HEAD)\"" in workflow
