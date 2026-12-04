@@ -118,9 +118,7 @@ def verify_attestation_file(
         allowed_parent=runner_handle,
     )
     with parent_handle:
-        name = direct_file_name(
-            raw_path, parent_handle, "workload attestation path"
-        )
+        name = direct_file_name(raw_path, parent_handle, "workload attestation path")
         try:
             raw = read_regular_file(parent_handle, name, max_bytes=65_536)
         except WorkloadIsolationError as error:

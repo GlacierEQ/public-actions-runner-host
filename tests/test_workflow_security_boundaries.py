@@ -130,7 +130,10 @@ def test_apex_pillar_runner_separates_prepare_execute_and_publish() -> None:
         assert forbidden not in execute_dump
     assert "scripts/action_face_legal_router.py" in execute_dump
     assert "python3 scripts/rebuild_registry.py" in execute_dump
-    assert "git diff --check -- registry/index.json registry/top_shelf.json" in execute_dump
+    assert (
+        "git diff --check -- registry/index.json registry/top_shelf.json"
+        in execute_dump
+    )
 
     # publish must never checkout or execute workload code and mints write post-execution
     publish_dump = dump_yaml(publish)
@@ -164,7 +167,9 @@ def test_mega_pdf_private_relay_separates_probe_and_publish_jobs() -> None:
     assert checkout_step["with"]["persist-credentials"] is False
 
     names = job_step_names(probe)
-    revoke_idx = names.index("Revoke read-only MEGA-PDF token before workload execution")
+    revoke_idx = names.index(
+        "Revoke read-only MEGA-PDF token before workload execution"
+    )
     for workload_step in (
         "Install focused verification dependency",
         "Compile governed control plane",
@@ -471,8 +476,9 @@ def test_jefs_docket_adapter_stages_without_token_and_publishes_post_execution(
 def test_mega_pdf_relay_publisher_uses_git_data_api_without_checkout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from domains.code.adapters import mega_pdf_function_genome as genome
     import mega_pdf_relay_publish as relay_pub
+
+    from domains.code.adapters import mega_pdf_function_genome as genome
 
     artifacts = tmp_path / "artifacts"
     artifacts.mkdir(parents=True)
@@ -527,7 +533,10 @@ def test_mega_pdf_relay_publisher_uses_git_data_api_without_checkout(
         nonlocal ref_reads
         assert token == "mega-write-token"
         calls.append((method, path))
-        if method == "GET" and path == "/git/ref/heads/automation/mega-pdf-function-genome-results":
+        if (
+            method == "GET"
+            and path == "/git/ref/heads/automation/mega-pdf-function-genome-results"
+        ):
             ref_reads += 1
             return {"object": {"sha": "a" * 40 if ref_reads == 1 else "c" * 40}}
         if method == "GET" and path == f"/git/commits/{'a' * 40}":
@@ -538,7 +547,10 @@ def test_mega_pdf_relay_publisher_uses_git_data_api_without_checkout(
             return {"sha": "e" * 40}
         if method == "POST" and path == "/git/commits":
             return {"sha": "c" * 40}
-        if method == "PATCH" and path == "/git/refs/heads/automation/mega-pdf-function-genome-results":
+        if (
+            method == "PATCH"
+            and path == "/git/refs/heads/automation/mega-pdf-function-genome-results"
+        ):
             return {"object": {"sha": "c" * 40}}
         raise AssertionError(f"unexpected API call: {method} {path}")
 
@@ -574,9 +586,7 @@ def test_legal_brief_publisher_serializes_json_without_shell_interpolation(
         "pdf_bytes": len(pdf_bytes),
         "case_name": tricky_case,
     }
-    (staging / "metadata.json").write_text(
-        json.dumps(metadata), encoding="utf-8"
-    )
+    (staging / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
 
     requests_seen: list[tuple[str, str, bytes | None]] = []
 

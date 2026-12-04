@@ -10,7 +10,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,9 +32,7 @@ class RelayPublishHttpError(RuntimeError):
         self.status = status
 
 
-def request(
-    method: str, path: str, token: str, payload: dict | None = None
-) -> dict:
+def request(method: str, path: str, token: str, payload: dict | None = None) -> dict:
     data = None if payload is None else json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
         API + path,
@@ -85,7 +83,7 @@ def publish_verified_artifacts(
 
     relay_receipt = {
         "schema_version": "mega-pdf-private-relay/v1",
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "source_repo": REPO,
         "source_ref": source_ref,
         "source_sha": source_sha,
@@ -221,11 +219,7 @@ def main() -> int:
     print(
         "MEGA_PDF_RELAY_PUBLISH_OK "
         + json.dumps(
-            {
-                key: value
-                for key, value in outcome.items()
-                if key != "report"
-            },
+            {key: value for key, value in outcome.items() if key != "report"},
             sort_keys=True,
         )
     )

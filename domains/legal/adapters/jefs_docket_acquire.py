@@ -5,6 +5,7 @@ runner and stages bounded court/docket artifacts locally with SHA-256 digests.
 Trusted host publication (`publish_staged_evidence`) runs in a separate post-execution
 job using a short-lived write token without importing or executing workload code.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -20,7 +21,7 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -233,7 +234,7 @@ def run(
                 parsed = json.loads(manifest_path.read_text(encoding="utf-8"))
                 if isinstance(parsed, dict):
                     manifest = parsed
-            except Exception:
+            except (OSError, json.JSONDecodeError, UnicodeDecodeError):
                 manifest = {}
 
         downloads: list[dict] = []
@@ -301,10 +302,10 @@ def run(
                             "sha256": _sha256(rows_raw),
                         }
                     )
-            except Exception:
+            except (OSError, json.JSONDecodeError, UnicodeDecodeError):
                 docket_rows = []
 
-        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ")
+        stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%SZ")
         acquisition_root = f"{CASE_ID}/JEFS_ACQUISITIONS/{stamp}_{plan['job_id']}"
         source_sha = os.environ.get("APEX_RESOLVED_SOURCE_SHA", "")
         receipt = {
@@ -315,7 +316,7 @@ def run(
             "requested_sequences": list(SEQUENCES),
             "source_repo": EXPECTED_REPOSITORY,
             "source_sha": source_sha,
-            "acquired_at": datetime.now(timezone.utc).isoformat(),
+            "acquired_at": datetime.now(UTC).isoformat(),
             "extractor_exit_code": proc.returncode,
             "extractor_output_sha256": _sha256(output.encode()),
             "docket_rows_223_226": docket_rows,
@@ -351,10 +352,7 @@ def run(
 
         seq225 = next((item for item in downloads if item.get("seqNo") == 225), None)
         acquired_ok = bool(
-            proc.returncode == 0
-            and docket_rows
-            and seq225
-            and seq225.get("isPdf")
+            proc.returncode == 0 and docket_rows and seq225 and seq225.get("isPdf")
         )
         return catalog.write_result(
             plan,
@@ -377,9 +375,7 @@ def run(
         )
 
 
-def publish_staged_evidence(
-    plan: dict, stage_dir: Path, result_path: Path
-) -> int:
+def publish_staged_evidence(plan: dict, stage_dir: Path, result_path: Path) -> int:
     stage_dir = stage_dir.resolve()
     result_path = result_path.resolve()
 
@@ -406,11 +402,11 @@ def publish_staged_evidence(
             _safe_read_regular(result_path, 4 * 1024 * 1024).decode("utf-8")
         )
         manifest = json.loads(
-            _safe_read_regular(
-                stage_dir / "staging_manifest.json", 512 * 1024
-            ).decode("utf-8")
+            _safe_read_regular(stage_dir / "staging_manifest.json", 512 * 1024).decode(
+                "utf-8"
+            )
         )
-    except Exception as exc:
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
         os.environ.pop("APEX_EVIDENCE_WRITE_TOKEN", None)
         return catalog.write_result(
             plan,
@@ -420,7 +416,10 @@ def publish_staged_evidence(
         )
 
     acquisition_root = str(manifest.get("acquisition_root") or "")
-    if not acquisition_root.startswith(f"{CASE_ID}/JEFS_ACQUISITIONS/") or ".." in acquisition_root:
+    if (
+        not acquisition_root.startswith(f"{CASE_ID}/JEFS_ACQUISITIONS/")
+        or ".." in acquisition_root
+    ):
         os.environ.pop("APEX_EVIDENCE_WRITE_TOKEN", None)
         return catalog.write_result(
             plan,
@@ -435,7 +434,7 @@ def publish_staged_evidence(
     try:
         for entry in manifest.get("files", []):
             if not isinstance(entry, dict):
-                raise ValueError("staged file record is malformed")
+                raise TypeError("staged file record is malformed")
             filename = str(entry.get("filename") or "")
             if not SAFE_FILENAME.fullmatch(filename):
                 raise ValueError(f"unsafe staged filename: {filename}")
@@ -465,7 +464,7 @@ def publish_staged_evidence(
             evidence_commits.append(
                 {"path": repo_path, "commit_sha": commit, "sha256": actual_sha}
             )
-    except Exception as exc:
+    except (OSError, ValueError, TypeError, RuntimeError, urllib.error.URLError) as exc:
         upload_errors.append(f"{type(exc).__name__}: {exc}")
     finally:
         evidence_token = ""
@@ -520,9 +519,7 @@ def main() -> int:
     args = parser.parse_args()
 
     plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
-    return publish_staged_evidence(
-        plan, Path(args.stage_dir), Path(args.result)
-    )
+    return publish_staged_evidence(plan, Path(args.stage_dir), Path(args.result))
 
 
 if __name__ == "__main__":

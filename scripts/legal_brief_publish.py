@@ -11,7 +11,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 SHA64 = re.compile(r"^[0-9a-f]{64}$")
@@ -206,7 +206,7 @@ def _log_motherduck(
                 pdf_name,
                 pdf_url,
                 word_count,
-                datetime.now(timezone.utc),
+                datetime.now(UTC),
                 commit_sha,
             ],
         )
@@ -224,7 +224,7 @@ def publish_brief(staging_dir: Path) -> int:
     branch = os.environ.get("GITHUB_REF_NAME", "")
     commit_sha = os.environ.get("GITHUB_SHA", "")
     run_id = os.environ.get("GITHUB_RUN_ID", "")
-    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    timestamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     commit_url = f"https://github.com/{repository}/commit/{commit_sha}"
     storage_path = f"case-briefs/{repository}/{branch}/{pdf_name}"
 
@@ -232,9 +232,7 @@ def publish_brief(staging_dir: Path) -> int:
     supabase_key = os.environ.get("SUPABASE_SERVICE_KEY", "").strip()
     pdf_url = ""
     if supabase_url and supabase_key:
-        pdf_url = _upload_supabase(
-            supabase_url, supabase_key, storage_path, pdf_bytes
-        )
+        pdf_url = _upload_supabase(supabase_url, supabase_key, storage_path, pdf_bytes)
 
     notion_token = os.environ.get("NOTION_TOKEN", "").strip()
     notion_db = os.environ.get("NOTION_DATABASE_ID", "").strip()

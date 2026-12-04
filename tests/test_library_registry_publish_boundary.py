@@ -65,8 +65,7 @@ def test_workflow_grants_write_only_to_cataloged_library_publish_action() -> Non
     assert "GITHUB_INSTALLATION_TOKEN" not in execute_raw
     assert "python3 scripts/rebuild_registry.py" in execute_raw
     assert (
-        "git diff --check -- registry/index.json registry/top_shelf.json"
-        in execute_raw
+        "git diff --check -- registry/index.json registry/top_shelf.json" in execute_raw
     )
     assert (
         "git -C workload restore --worktree -- registry/index.json registry/top_shelf.json"
@@ -75,7 +74,9 @@ def test_workflow_grants_write_only_to_cataloged_library_publish_action() -> Non
     assert "library_registry_publish.py" not in execute_raw
 
     # publish mints contents=write post-execution only for library-links-public-publish / docket-sync
-    assert "needs.prepare.outputs.action == 'library-links-public-publish'" in publish_raw
+    assert (
+        "needs.prepare.outputs.action == 'library-links-public-publish'" in publish_raw
+    )
     assert "needs.execute.result == 'success'" in publish_raw
     assert "--permission contents=write" in publish_raw
     assert "--operation library-registry-rebuild" in publish_raw

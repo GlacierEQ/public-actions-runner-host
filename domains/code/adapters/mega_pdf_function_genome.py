@@ -9,7 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import apex_catalog_runner as catalog
@@ -168,7 +168,7 @@ def verify_generated_outputs(output_root: Path, resolved_sha: str) -> dict[str, 
 
     relay_receipt = {
         "schema_version": "mega-pdf-canonical-apex-recovery/v1",
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "credential_path": "canonical_apex_oidc_read_only",
         "source_repo": EXPECTED_REPOSITORY,
         "source_sha": resolved_sha,
